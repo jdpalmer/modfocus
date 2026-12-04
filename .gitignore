@@ -27,9 +27,11 @@ vgcore.*
 *.pkg.mc
 *.pkg.meta
 *.pkg.o
+*.pkg.deps
 **/.pkg.mc
 **/.pkg.meta
 **/.pkg.o
+**/.pkg.deps
 
 # Built binary / default modc output
 /modfocus

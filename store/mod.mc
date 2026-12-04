@@ -54,13 +54,19 @@ static bool backup_due(const char[..] path) {
 	return now - (info.mtime_ns / 1000000000L) >= BackupMinAgeSec;
 }
 
-static const char[..] obj_str(const JsonValue* obj, const char* key) {
-	if (obj == NULL || key == NULL) {
-		return str_from_cstr("");
+static const char[..] obj_str(const JsonValue* obj, const char[..] key) {
+	if (obj == NULL || obj.kind() != JsonObject) {
+		return "";
 	}
-	const JsonValue* v = json_object_get(obj, key);
-	const char* s = json_string_value(v);
-	return str_from_cstr(s != NULL ? s: "");
+	auto (v, found) = obj.get(key);
+	if (!found) {
+		return "";
+	}
+	auto (s, ok) = v.as_string();
+	if (!ok) {
+		return "";
+	}
+	return s;
 }
 
 [[nodiscard]](char[..], bool) store_default_path([[region]] Pool * p) {
@@ -205,84 +211,81 @@ static void store_rotate_backups(const char[..] path) {
  * missing DB (create empty) from a corrupt one (refuse to overwrite).
  */
 [[nodiscard]] bool (TaskStore* store).load(const char[..] path) {
-	JsonError err = { 0 };
 	store.init();
 	auto (text, tok) = read_file_all(path);
 	if (!tok) {
 		return false;
 	}
 	defer str_free(&text);
-	JsonValue* root = json_parse_n(ptr(text), len(text), &err);
-	if (root == NULL) {
-		return false;
-	}
-	defer json_free(root);
-	if (root.type != JSON_OBJECT) {
-		return false;
-	}
-	const JsonValue* tasks = json_object_get(root, "tasks");
-	if (tasks == NULL || tasks.type != JSON_ARRAY) {
-		return false;
-	}
-	for (size_t i = 0; i < json_array_size(tasks); i++) {
-		const JsonValue* item = json_array_get(tasks, i);
-		Task t = { 0 };
-		if (item == NULL || item.type != JSON_OBJECT) {
-			continue;
-		}
-		(void)str_set(&t.id, obj_str(item, "id"));
-		(void)str_set(&t.status, obj_str(item, "status"));
-		(void)str_set(&t.title, obj_str(item, "title"));
-		(void)str_set(&t.cc, obj_str(item, "cc"));
-		(void)str_set(&t.tags, obj_str(item, "tags"));
-		(void)str_set(&t.updated, obj_str(item, "updated"));
-		if (len(t.title) == 0 && len(t.id) == 0) {
-			t.clear();
-			continue;
-		}
-		if (!store.add(&t)) {
-			t.clear();
-			store.init();
+	pool p {
+		auto (root, err) = json_parse(&p, text);
+		if (err.code != JsonOk || root.kind() != JsonObject) {
 			return false;
 		}
-		t.clear();
-		/* add deep-copied; drop temps */
-	}
-	/* Optional tombstones[] — older files omit it. */
-	{
-		const JsonValue* tombs = json_object_get(root, "tombstones");
-		if (tombs != NULL && tombs.type == JSON_ARRAY) {
-			for (size_t i = 0; i < json_array_size(tombs); i++) {
-				const JsonValue* item = json_array_get(tombs, i);
-				const char[..] id = { 0 };
-				const char[..] deleted = { 0 };
-				if (item == NULL || item.type != JSON_OBJECT) {
-					continue;
-				}
-				id = obj_str(item, "id");
-				deleted = obj_str(item, "deleted");
-				if (len(id) == 0) {
-					continue;
-				}
-				if (!store.tomb_put(id, deleted)) {
-					store.init();
-					return false;
-				}
+		auto (tasks, tasks_ok) = root.get("tasks");
+		if (!tasks_ok || tasks.kind() != JsonArray) {
+			return false;
+		}
+		for (size_t i = 0; i < tasks.len(); i++) {
+			JsonValue* item = tasks.at(i);
+			Task t = {
+				0
+			};
+			if (item == NULL || item.kind() != JsonObject) {
+				continue;
 			}
-			/* Drop any loaded task still covered by a tombstone. */
-			for (int i = store.count - 1; i >= 0; i--) {
-				if (store.tomb_blocks(store.tasks[i].id, store.tasks[i].updated)) {
-					if (!store.remove(i)) {
+			(void)str_set(&t.id, obj_str(item, "id"));
+			(void)str_set(&t.status, obj_str(item, "status"));
+			(void)str_set(&t.title, obj_str(item, "title"));
+			(void)str_set(&t.cc, obj_str(item, "cc"));
+			(void)str_set(&t.tags, obj_str(item, "tags"));
+			(void)str_set(&t.updated, obj_str(item, "updated"));
+			if (len(t.title) == 0 && len(t.id) == 0) {
+				t.clear();
+				continue;
+			}
+			if (!store.add(&t)) {
+				t.clear();
+				store.init();
+				return false;
+			}
+			t.clear();
+			/* add deep-copied; drop temps */
+		}
+		/* Optional tombstones[] — older files omit it. */
+		{
+			auto (tombs, tombs_ok) = root.get("tombstones");
+			if (tombs_ok && tombs.kind() == JsonArray) {
+				for (size_t i = 0; i < tombs.len(); i++) {
+					JsonValue* item = tombs.at(i);
+					if (item == NULL || item.kind() != JsonObject) {
+						continue;
+					}
+					const char[..] id = obj_str(item, "id");
+					const char[..] deleted = obj_str(item, "deleted");
+					if (len(id) == 0) {
+						continue;
+					}
+					if (!store.tomb_put(id, deleted)) {
 						store.init();
 						return false;
 					}
 				}
+				/* Drop any loaded task still covered by a tombstone. */
+				for (int i = store.count - 1; i >= 0; i--) {
+					if (store.tomb_blocks(store.tasks[i].id, store.tasks[i].updated)) {
+						if (!store.remove(i)) {
+							store.init();
+							return false;
+						}
+					}
+				}
 			}
 		}
+		store.dirty = false;
+		store.sort();
+		return true;
 	}
-	store.dirty = false;
-	store.sort();
-	return true;
 }
 
 [[nodiscard]] bool (TaskStore* store).save(const char[..] path) {
@@ -290,68 +293,56 @@ static void store_rotate_backups(const char[..] path) {
 		return false;
 	}
 	store.tomb_prune();
-	JsonValue* root = json_new_object();
-	if (root == NULL) {
-		return false;
-	}
-	defer json_free(root);
-	if (!json_object_set(root, "version", json_new_number(1))) {
-		return false;
-	}
-	JsonValue* arr = json_new_array();
-	if (arr == NULL) {
-		return false;
-	}
-	if (!json_object_set(root, "tasks", arr)) {
-		return false;
-	}
-	arr = json_object_get_mutable(root, "tasks");
-	for (int i = 0; i < store.count; i++) {
-		Task* t = &store.tasks[i];
-		JsonValue* obj = json_new_object();
-		if (obj == NULL) {
+	pool p {
+		JsonValue* root = json_object(&p);
+		JsonValue* arr = json_array(&p);
+		if (root == NULL || arr == NULL) {
 			return false;
 		}
-		if (!json_object_set(obj, "id", json_new_string_n(ptr(t.id), len(t.id))) || !json_object_set(obj, "status", json_new_string_n(ptr(t.status), len(t.status))) || !json_object_set(obj, "title", json_new_string_n(ptr(t.title), len(t.title))) || !json_object_set(obj, "cc", json_new_string_n(ptr(t.cc), len(t.cc))) || !json_object_set(obj, "tags", json_new_string_n(ptr(t.tags), len(t.tags))) || !json_object_set(obj, "updated", json_new_string_n(ptr(t.updated), len(t.updated)))) {
-			json_free(obj);
+		if (!root.set(&p, "version", json_number(&p, "1")) || !root.set(&p, "tasks", arr)) {
 			return false;
 		}
-		if (!json_array_append(arr, obj)) {
-			return false;
-		}
-	}
-	if (store.tomb_count > 0) {
-		JsonValue* tarr = json_new_array();
-		if (tarr == NULL) {
-			return false;
-		}
-		if (!json_object_set(root, "tombstones", tarr)) {
-			return false;
-		}
-		tarr = json_object_get_mutable(root, "tombstones");
-		for (int i = 0; i < store.tomb_count; i++) {
-			Tombstone* t = &store.tombs[i];
-			JsonValue* obj = json_new_object();
+		for (int i = 0; i < store.count; i++) {
+			Task* t = &store.tasks[i];
+			JsonValue* obj = json_object(&p);
 			if (obj == NULL) {
 				return false;
 			}
-			if (!json_object_set(obj, "id", json_new_string_n(ptr(t.id), len(t.id))) ||
-				!json_object_set(obj, "deleted", json_new_string_n(ptr(t.deleted), len(t.deleted)))) {
-				json_free(obj);
-				return false;
-			}
-			if (!json_array_append(tarr, obj)) {
+			if (!obj.set(&p, "id", json_string(&p, t.id)) ||
+				!obj.set(&p, "status", json_string(&p, t.status)) ||
+				!obj.set(&p, "title", json_string(&p, t.title)) ||
+				!obj.set(&p, "cc", json_string(&p, t.cc)) ||
+				!obj.set(&p, "tags", json_string(&p, t.tags)) ||
+				!obj.set(&p, "updated", json_string(&p, t.updated)) ||
+				!arr.push(&p, obj)) {
 				return false;
 			}
 		}
-	}
-	char* text = json_stringify(root);
-	if (text == NULL) {
-		return false;
-	}
-	defer free(text);
-	pool p {
-		char[..] tmp_path = { 0 };
+		if (store.tomb_count > 0) {
+			JsonValue* tarr = json_array(&p);
+			if (tarr == NULL || !root.set(&p, "tombstones", tarr)) {
+				return false;
+			}
+			for (int i = 0; i < store.tomb_count; i++) {
+				Tombstone* t = &store.tombs[i];
+				JsonValue* obj = json_object(&p);
+				if (obj == NULL) {
+					return false;
+				}
+				if (!obj.set(&p, "id", json_string(&p, t.id)) ||
+					!obj.set(&p, "deleted", json_string(&p, t.deleted)) ||
+					!tarr.push(&p, obj)) {
+					return false;
+				}
+			}
+		}
+		auto (body, serr) = root.stringify(&p);
+		if (serr.code != JsonOk) {
+			return false;
+		}
+		char[..] tmp_path = {
+			0
+		};
 		if (!p.append(&tmp_path, path) || !p.append(&tmp_path, ".tmp")) {
 			return false;
 		}
@@ -361,7 +352,6 @@ static void store_rotate_backups(const char[..] path) {
 				return false;
 			}
 			defer w.close();
-			const char[..] body = str_from_cstr(text);
 			auto (n, ok) = w.write(body);
 			if (!ok || n != (int64_t)len(body)) {
 				return false;
