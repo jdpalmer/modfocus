@@ -1,11 +1,10 @@
 /* store — save/load roundtrip, LWW merge, parent dir, default path. */
-import "store";
-import "model";
-import "fs";
-import "os";
-import "path";
-import "str";
-
+#include "store"
+#include "model"
+#include <fs>
+#include <os>
+#include <path>
+#include <str>
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -13,7 +12,7 @@ import "str";
 #include <utime.h>
 #include "host_time.h"
 
-static(char[..], bool) bak_slot([[region]] Pool * p, const char[..] db, int n) {
+static(char[..], bool) bak_slot(Pool * p, const char[..] db, int n) {
 	char suf[16] = { 0 };
 	char[..] out = { 0 };
 	snprintf(suf, sizeof(suf), ".bak.%d", n);
@@ -339,8 +338,9 @@ static int test_import_file() {
 		int at = add_titled(&seed, "from seed");
 		assert(at >= 0);
 		assert(str_set(&seed.tasks[at].id, "t42"));
-		assert(str_set(&seed.tasks[at].updated, "2022-01-01T00:00:00Z"));
 		assert(seed.set_cc(at, "Ada"));
+		/* set_cc touches; pin the stamp after so LWW merge stays deterministic. */
+		assert(str_set(&seed.tasks[at].updated, "2022-01-01T00:00:00Z"));
 		assert(seed.save(src));
 		/* Missing destination is created. */
 		{

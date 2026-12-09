@@ -1,11 +1,10 @@
 // ui — planner paint: filters, table, footer.
-import "model";
-import "screen";
-import "style";
-import "term";
-import "str";
-import "utf8";
-
+#include "model"
+#include "screen"
+#include "style"
+#include <term>
+#include <str>
+#include <utf8>
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
@@ -72,11 +71,10 @@ static void put_clipped(int row, int col, int width, const char[..] text, TextSt
 	}
 	while (i < len(text) && filled < width) {
 		auto (r, sz) = text.decode_rune(i);
-		int w = 0;
 		if (sz == 0) {
 			break;
 		}
-		w = utf8_rune_width(r);
+		int w = utf8_rune_width(r);
 		if (w <= 0) {
 			w = 1;
 		}
@@ -133,11 +131,10 @@ static void put_mnemonic(int row, int col, int width, const char[..] text, char 
 		size_t at = 0;
 		while (at < len(text)) {
 			auto (r, sz) = text.decode_rune(at);
-			int w = 0;
 			if (sz == 0) {
 				break;
 			}
-			w = utf8_rune_width(r);
+			int w = utf8_rune_width(r);
 			if (w <= 0) {
 				w = 1;
 			}
@@ -156,12 +153,11 @@ static void put_mnemonic(int row, int col, int width, const char[..] text, char 
 	}
 	while (i < len(text) && filled < width) {
 		auto (r, sz) = text.decode_rune(i);
-		int w = 0;
 		TextStyle use = st;
 		if (sz == 0) {
 			break;
 		}
-		w = utf8_rune_width(r);
+		int w = utf8_rune_width(r);
 		if (w <= 0) {
 			w = 1;
 		}
@@ -367,12 +363,11 @@ static void paint_table(UiState* ui, int cols) {
 		int vi = ui.scroll + row;
 		int screen_row = top + row;
 		TextStyle st = def;
-		Task* t = NULL;
 		screen_fill_row(screen_row, def);
 		if (vi < 0 || vi >= ui.visible_count) {
 			continue;
 		}
-		t = ui.store.get(ui.visible[vi]);
+		Task* t = ui.store.get(ui.visible[vi]);
 		if (t == NULL) {
 			continue;
 		}
@@ -499,16 +494,14 @@ static void paint_footer(UiState* ui, int cols) {
 			size_t ao = 0;
 			const char[..] cc = ui.filter.cc;
 			while (ai < len(cc) && ao + 2 < sizeof(atbuf)) {
-				size_t start = 0;
-				size_t end = 0;
 				while (ai < len(cc) && (cc[ai] == ' ' || cc[ai] == '\t')) {
 					ai++;
 				}
-				start = ai;
+				size_t start = ai;
 				while (ai < len(cc) && cc[ai] != ',') {
 					ai++;
 				}
-				end = ai;
+				size_t end = ai;
 				while (end > start && (cc[end - 1] == ' ' || cc[end - 1] == '\t')) {
 					end--;
 				}

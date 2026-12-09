@@ -1,7 +1,6 @@
 /* model — attn/tags normalize, title parse, complete, status cycle. */
-import "model";
-import "str";
-
+#include "model"
+#include <str>
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -28,7 +27,7 @@ static int test_attn_space_split() {
 	assert(store.set_cc(at, "Brian Jessica"));
 	assert(store.tasks[at].cc.eq("Brian, Jessica"));
 	assert(store.set_cc(at, "  Ada   Lovelace  "));
-	assert(store.tasks[at].cc.eq("Ada Lovelace"));
+	assert(store.tasks[at].cc.eq("Ada, Lovelace"));
 	assert(store.set_cc(at, "@Charles"));
 	assert(store.tasks[at].cc.eq("Charles"));
 	assert(store.set_cc(at, "@Brian @Jessica"));

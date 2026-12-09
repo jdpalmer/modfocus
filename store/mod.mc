@@ -1,11 +1,10 @@
 // store — JSON load/save/merge for TaskStore (idiomatic %C).
-import "model";
-import "json";
-import "fs";
-import "os";
-import "path";
-import "str";
-
+#include "model"
+#include <json>
+#include <fs>
+#include <os>
+#include <path>
+#include <str>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -69,7 +68,7 @@ static const char[..] obj_str(const JsonValue* obj, const char[..] key) {
 	return s;
 }
 
-[[nodiscard]](char[..], bool) store_default_path([[region]] Pool * p) {
+[[nodiscard]](char[..], bool) store_default_path(Pool * p) {
 	auto (env_ok, env) = os_env("MFDB");
 	if (p == NULL) {
 		return (str_empty(), false);
@@ -426,12 +425,10 @@ static int updated_cmp(const char[..] a, const char[..] b) {
 	/* Merge tombstones first (LWW by deleted stamp); drop blocked local tasks. */
 	for (int i = 0; i < incoming.tomb_count; i++) {
 		const Tombstone* src = &incoming.tombs[i];
-		int ti = -1;
-		int at = -1;
 		if (len(src.id) == 0) {
 			continue;
 		}
-		ti = -1;
+		int ti = -1;
 		for (int j = 0; j < local.tomb_count; j++) {
 			if (local.tombs[j].id.eq(src.id)) {
 				ti = j;
@@ -445,7 +442,7 @@ static int updated_cmp(const char[..] a, const char[..] b) {
 			break;
 		}
 		changed = true;
-		at = store_find_id(local, src.id);
+		int at = store_find_id(local, src.id);
 		if (at >= 0 && local.tomb_blocks(src.id, local.tasks[at].updated)) {
 			if (!local.remove(at)) {
 				break;

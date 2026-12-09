@@ -1,11 +1,10 @@
 /* Integration: ./modfocus add argv path (build binary if missing). */
-import "store";
-import "model";
-import "fs";
-import "os";
-import "path";
-import "str";
-
+#include "store"
+#include "model"
+#include <fs>
+#include <os>
+#include <path>
+#include <str>
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

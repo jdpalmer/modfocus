@@ -1,15 +1,14 @@
 // app — event loop, keybindings, edit modes.
-import "event";
-import "term";
-import "screen";
-import "model";
-import "store";
-import "ui";
-import "crash";
-import "str";
-import "os";
-import "fs";
-
+#include "event"
+#include <term>
+#include "screen"
+#include "model"
+#include "store"
+#include "ui"
+#include <crash>
+#include <str>
+#include <os>
+#include <fs>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -173,16 +172,14 @@ static void attn_to_at_prefill(const char[..] cc, char[..] dst) {
 		return;
 	}
 	while (i < len(cc) && off + 2 < cap(dst)) {
-		size_t start = 0;
-		size_t end = 0;
 		while (i < len(cc) && (cc[i] == ' ' || cc[i] == '\t')) {
 			i++;
 		}
-		start = i;
+		size_t start = i;
 		while (i < len(cc) && cc[i] != ',') {
 			i++;
 		}
-		end = i;
+		size_t end = i;
 		while (end > start && (cc[end - 1] == ' ' || cc[end - 1] == '\t')) {
 			end--;
 		}

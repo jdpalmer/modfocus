@@ -1,5 +1,5 @@
 // ModFocus (modfocus) — terminal task planner (%C).
-import "app";
+#include "app"
 
 int main(const char[..][..] args) {
 	return app_run(args);

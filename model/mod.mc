@@ -1,8 +1,7 @@
 // model — task records, filter/sort (idiomatic %C: char[..], receivers).
-import "str";
-import "crash";
-import "os";
-
+#include <str>
+#include <crash>
+#include <os>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -427,7 +426,7 @@ static bool cycle_status_dir(TaskStore* store, int index, int dir) {
 }
 
 /* Map ":now" / "now" / "B:Now" → canonical status; empty on unknown. */
-[[nodiscard]](char[..], bool) model_parse_status_focus([[region]] Pool* p, const char[..] raw) {
+[[nodiscard]](char[..], bool) model_parse_status_focus(Pool* p, const char[..] raw) {
 	char[..] out = { 0 };
 	const char[..] s = raw;
 	size_t i = 0;
@@ -536,7 +535,7 @@ static bool attn_has_comma(const char[..] src) {
 }
 
 /* Collapse internal whitespace; strip a leading @; result is pool-backed. */
-static(char[..], bool) attn_collapse_name([[region]] Pool * p, const char[..] src) {
+static(char[..], bool) attn_collapse_name(Pool * p, const char[..] src) {
 	char[..] dst = { 0 };
 	bool sp = false;
 	bool seen = false;
@@ -562,7 +561,7 @@ static(char[..], bool) attn_collapse_name([[region]] Pool * p, const char[..] sr
 	return (dst, true);
 }
 
-static(char[..], bool) attn_append_name([[region]] Pool * p, char[..] out, const char[..] raw) {
+static(char[..], bool) attn_append_name(Pool * p, char[..] out, const char[..] raw) {
 	auto (name, nok) = attn_collapse_name(p, raw);
 	if (!nok) {
 		return (str_empty(), false);
@@ -585,17 +584,16 @@ static(char[..], bool) attn_append_name([[region]] Pool * p, char[..] out, const
  * If src has any comma → split on commas (spaces inside a name kept, collapsed).
  * Else → split on whitespace ("Brian Jessica" → "Brian, Jessica").
  */
-static(char[..], bool) normalize_attn([[region]] Pool * p, const char[..] src) {
+static(char[..], bool) normalize_attn(Pool * p, const char[..] src) {
 	char[..] out = { 0 };
 	size_t i = 0;
 	if (attn_has_comma(src)) {
 		while (i < len(src)) {
 			size_t start = i;
-			size_t end = 0;
 			while (i < len(src) && src[i] != ',') {
 				i++;
 			}
-			end = i;
+			size_t end = i;
 			auto (nout, ok) = attn_append_name(p, out, src[start .. end]);
 			if (!ok) {
 				return (str_empty(), false);
@@ -607,16 +605,14 @@ static(char[..], bool) normalize_attn([[region]] Pool * p, const char[..] src) {
 		}
 	} else {
 		while (i < len(src)) {
-			size_t start = 0;
-			size_t end = 0;
 			while (i < len(src) && attn_is_space(src[i])) {
 				i++;
 			}
-			start = i;
+			size_t start = i;
 			while (i < len(src) && !attn_is_space(src[i])) {
 				i++;
 			}
-			end = i;
+			size_t end = i;
 			if (end > start) {
 				auto (nout, ok) = attn_append_name(p, out, src[start .. end]);
 				if (!ok) {
@@ -702,23 +698,20 @@ static bool ascii_icontains(const char[..] hay, const char[..] needle) {
 }
 
 /* Tags: space/comma-separated; each as #name (pool-backed). */
-static(char[..], bool) normalize_tags([[region]] Pool * p, const char[..] src) {
+static(char[..], bool) normalize_tags(Pool * p, const char[..] src) {
 	char[..] out = { 0 };
 	char one[TagNameCap + 2] = { 0 };
 	size_t i = 0;
 	while (i < len(src)) {
-		size_t start = 0;
-		size_t end = 0;
-		size_t n = 0;
 		bool seen = false;
 		while (i < len(src) && (src[i] == ' ' || src[i] == '\t' || src[i] == ',')) {
 			i++;
 		}
-		start = i;
+		size_t start = i;
 		while (i < len(src) && src[i] != ' ' && src[i] != '\t' && src[i] != ',') {
 			i++;
 		}
-		end = i;
+		size_t end = i;
 		if (end <= start) {
 			continue;
 		}
@@ -734,7 +727,7 @@ static(char[..], bool) normalize_tags([[region]] Pool * p, const char[..] src) {
 		if (end <= start) {
 			continue;
 		}
-		n = end - start;
+		size_t n = end - start;
 		if (n > TagNameCap) {
 			n = TagNameCap;
 		}
@@ -745,16 +738,14 @@ static(char[..], bool) normalize_tags([[region]] Pool * p, const char[..] src) {
 			const char[..] nv = ranged(one, n + 1);
 			size_t oi = 0;
 			while (oi < len(out)) {
-				size_t os = 0;
-				size_t oe = 0;
 				while (oi < len(out) && out[oi] == ' ') {
 					oi++;
 				}
-				os = oi;
+				size_t os = oi;
 				while (oi < len(out) && out[oi] != ' ') {
 					oi++;
 				}
-				oe = oi;
+				size_t oe = oi;
 				if (oe > os && ascii_ieq(out[os .. oe], nv)) {
 					seen = true;
 					break;
@@ -807,7 +798,7 @@ static bool attn_token_end(char c) {
  * Pull @attn and #tags (token-bounded) out of src.
  * Returns pool-backed title, normalized tags, and Attn names (no @; space-separated for set_cc).
  */
-[[nodiscard]](char[..], char[..], char[..], bool) model_parse_task_line([[region]] Pool * p, const char[..] src) {
+[[nodiscard]](char[..], char[..], char[..], bool) model_parse_task_line(Pool * p, const char[..] src) {
 	char[..] title = { 0 };
 	char[..] tags_raw = { 0 };
 	char[..] attn_raw = { 0 };
@@ -885,7 +876,7 @@ static bool attn_token_end(char c) {
 }
 
 /* Title + #tags only (ignores @attn). */
-[[nodiscard]](char[..], char[..], bool) model_parse_title_tags([[region]] Pool * p, const char[..] src) {
+[[nodiscard]](char[..], char[..], bool) model_parse_title_tags(Pool * p, const char[..] src) {
 	auto (title, tags, attn, ok) = model_parse_task_line(p, src);
 	(void)attn;
 	return (title, tags, ok);
@@ -901,16 +892,14 @@ static bool attn_token_end(char c) {
 		return false;
 	}
 	while (ai < len(attn)) {
-		size_t start = 0;
-		size_t end = 0;
 		while (ai < len(attn) && (attn[ai] == ' ' || attn[ai] == '\t')) {
 			ai++;
 		}
-		start = ai;
+		size_t start = ai;
 		while (ai < len(attn) && attn[ai] != ',') {
 			ai++;
 		}
-		end = ai;
+		size_t end = ai;
 		while (end > start && (attn[end - 1] == ' ' || attn[end - 1] == '\t')) {
 			end--;
 		}
@@ -936,16 +925,14 @@ static bool attn_token_end(char c) {
 	ai = 0;
 	attn_names = 0;
 	while (ai < len(attn)) {
-		size_t start = 0;
-		size_t end = 0;
 		while (ai < len(attn) && (attn[ai] == ' ' || attn[ai] == '\t')) {
 			ai++;
 		}
-		start = ai;
+		size_t start = ai;
 		while (ai < len(attn) && attn[ai] != ',') {
 			ai++;
 		}
-		end = ai;
+		size_t end = ai;
 		while (end > start && (attn[end - 1] == ' ' || attn[end - 1] == '\t')) {
 			end--;
 		}
@@ -1033,16 +1020,14 @@ static int collect_attn_names(const TaskStore* store, NameEntry[..] names) {
 			const char[..] cc = t.cc;
 			size_t i = 0;
 			while (i < len(cc)) {
-				size_t start = 0;
-				size_t end = 0;
 				while (i < len(cc) && (cc[i] == ' ' || cc[i] == '\t')) {
 					i++;
 				}
-				start = i;
+				size_t start = i;
 				while (i < len(cc) && cc[i] != ',') {
 					i++;
 				}
-				end = i;
+				size_t end = i;
 				while (end > start && (cc[end - 1] == ' ' || cc[end - 1] == '\t')) {
 					end--;
 				}
@@ -1068,16 +1053,14 @@ static int collect_tag_names(const TaskStore* store, NameEntry[..] names) {
 			const char[..] tags = t.tags;
 			size_t i = 0;
 			while (i < len(tags)) {
-				size_t start = 0;
-				size_t end = 0;
 				while (i < len(tags) && (tags[i] == ' ' || tags[i] == '\t')) {
 					i++;
 				}
-				start = i;
+				size_t start = i;
 				while (i < len(tags) && tags[i] != ' ' && tags[i] != '\t') {
 					i++;
 				}
-				end = i;
+				size_t end = i;
 				if (end > start && !names_push_unique(names, &count, tags[start .. end])) {
 					return 0;
 				}

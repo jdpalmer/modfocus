@@ -1,8 +1,7 @@
 // screen — cell grid + differential sync (slimmed from jem display).
-import "term";
-import "style";
-import "utf8";
-
+#include <term>
+#include "style"
+#include <utf8>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -158,14 +157,13 @@ void screen_put_str(int row, int col, const char[..] text, TextStyle style) {
 	}
 	while (i < len(text) && c < g_screen.cols) {
 		auto (r, sz) = text.decode_rune(i);
-		int w = 0;
 		if (sz == 0) {
 			break;
 		}
 		if (r == 0) {
 			break;
 		}
-		w = utf8_rune_width(r);
+		int w = utf8_rune_width(r);
 		if (w <= 0) {
 			w = 1;
 		}
@@ -286,14 +284,12 @@ static void screen_write_span(int row, int from, int to) {
 	int i = from;
 	for (; i < to; i++) {
 		DispCell* c = cell_at(&g_screen, row, i);
-		uint32_t ch = 0;
 		char tmp[4] = { 0 };
-		int sz = 0;
 		if (c == NULL || c.ch == 0) {
 			continue;
 		}
-		ch = c.ch;
-		sz = (int)utf8_encode_rune(ch, ranged(tmp, 4));
+		uint32_t ch = c.ch;
+		int sz = (int)utf8_encode_rune(ch, ranged(tmp, 4));
 		if (sz == 0) {
 			continue;
 		}
@@ -325,11 +321,9 @@ static void row_emit_diffs(int row, int from, int to) {
 		to = cols;
 	}
 	while (k < to) {
-		DispCell* a = { 0 };
-		DispCell* b = { 0 };
 		while (k < to) {
-			a = cell_at(&g_screen, row, k);
-			b = cell_at(&g_prev, row, k);
+			DispCell* a = cell_at(&g_screen, row, k);
+			DispCell* b = cell_at(&g_prev, row, k);
 			if (a == NULL || b == NULL) {
 				break;
 			}
@@ -343,19 +337,17 @@ static void row_emit_diffs(int row, int from, int to) {
 		}
 		term_move(row, k);
 		while (k < to) {
-			TextStyle style = { 0 };
-			int run = 0;
-			a = cell_at(&g_screen, row, k);
-			b = cell_at(&g_prev, row, k);
+			DispCell* a = cell_at(&g_screen, row, k);
+			DispCell* b = cell_at(&g_prev, row, k);
 			if (a == NULL || b == NULL) {
 				break;
 			}
 			if (a.ch == b.ch && text_style_eq(a.style, b.style)) {
 				break;
 			}
-			style = a.style;
+			TextStyle style = a.style;
 			emit_sgr_cached(style);
-			run = k;
+			int run = k;
 			while (run < to) {
 				DispCell* ra = cell_at(&g_screen, row, run);
 				DispCell* rb = cell_at(&g_prev, row, run);
