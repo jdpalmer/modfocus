@@ -86,8 +86,8 @@ TextStyle screen_style_status(char letter) {
 }
 
 static void screen_free(Screen* s) {
-	release(&s.cells);
-	release(&s.row_dirty);
+	free(s.cells);
+	free(s.row_dirty);
 	s.rows = 0;
 	s.cols = 0;
 }
@@ -107,8 +107,8 @@ static bool screen_resize(Screen* s, int rows, int cols) {
 	DispCell[..] pv = alloc(DispCell, (size_t)n);
 	bool[..] dirty = alloc(bool, (size_t)rows);
 	if (ptr(pv) == NULL || ptr(dirty) == NULL) {
-		release(&pv);
-		release(&dirty);
+		free(pv);
+		free(dirty);
 		return false;
 	}
 	for (auto* cell: pv) {
@@ -118,8 +118,8 @@ static bool screen_resize(Screen* s, int rows, int cols) {
 	for (auto* d: dirty) {
 		*d = false;
 	}
-	release(&s.cells);
-	release(&s.row_dirty);
+	free(s.cells);
+	free(s.row_dirty);
 	s.cells = pv;
 	s.row_dirty = dirty;
 	s.rows = rows;
